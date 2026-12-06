@@ -1,1 +1,1741 @@
 
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ระบบสร้างบันทึกข้อความราชการอัจฉริยะ (Word + Google Sheet + AI)</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sarabun:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', 'Sarabun', sans-serif;
+    }
+
+    /* ฟอนต์สำหรับเอกสารราชการ A4 */
+    .sarabun-doc {
+      font-family: 'TH SarabunPSK', 'TH Sarabun New', 'Sarabun', sans-serif;
+      color: #000000;
+    }
+
+    /* กระดาษ A4 สำหรับดูตัวอย่าง */
+    .a4-paper {
+      width: 100%;
+      max-width: 210mm;
+      min-height: 297mm;
+      background: #ffffff;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
+      padding: 22mm 20mm 20mm 28mm;
+      margin: 0 auto;
+      box-sizing: border-box;
+      position: relative;
+      font-size: 16pt;
+      line-height: 1.38;
+    }
+
+    @media (max-width: 768px) {
+      .a4-paper {
+        padding: 16px 14px 20px 18px;
+        min-height: auto;
+        font-size: 14px;
+        line-height: 1.5;
+      }
+    }
+
+    .dotted-line {
+      border-bottom: 1px dotted #000000;
+      display: inline-block;
+      line-height: 1.02;
+      padding-bottom: 0px;
+      margin-bottom: 1px;
+    }
+
+    .memo-paragraph {
+      text-indent: 2.5cm;
+      text-align: justify;
+      text-justify: inter-character;
+      margin-bottom: 0.45em;
+      word-break: break-word;
+    }
+
+    .memo-subitem {
+      padding-left: 2.5cm;
+      text-align: justify;
+      margin-bottom: 0.2em;
+      word-break: break-word;
+    }
+
+    @media (max-width: 768px) {
+      .memo-paragraph {
+        text-indent: 2.2rem;
+      }
+      .memo-subitem {
+        padding-left: 2.2rem;
+      }
+    }
+
+    /* สไตล์สำหรับการสั่งพิมพ์ */
+    @media print {
+      body * {
+        visibility: hidden !important;
+      }
+      #printArea, #printArea * {
+        visibility: visible !important;
+      }
+      #printArea {
+        position: absolute !important;
+        left: 0 !important;
+        top: 0 !important;
+        width: 210mm !important;
+        min-height: 297mm !important;
+        margin: 0 !important;
+        padding: 22mm 20mm 20mm 28mm !important;
+        box-shadow: none !important;
+      }
+      @page {
+        size: A4;
+        margin: 0;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Top Navigation -->
+  <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-300 font-bold text-lg">
+          บ
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold leading-tight">ระบบบันทึกข้อความราชการอัจฉริยะ</h1>
+          <p class="text-xs text-slate-300">มาตรฐานงานสารบรรณ • AI ช่วยเขียน • ส่งออก Word พร้อมปริ้น • เชื่อม Google Sheet</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <nav class="flex bg-slate-800 rounded-lg p-1 text-xs sm:text-sm">
+          <button type="button" id="tabBtnEditor" class="tab-btn px-3 py-1.5 rounded-md font-medium bg-blue-600 text-white transition">
+            เขียน &amp; ตัวอย่าง
+          </button>
+          <button type="button" id="tabBtnHistory" class="tab-btn px-3 py-1.5 rounded-md font-medium text-slate-300 hover:text-white transition">
+            ย้อนหลัง (<span id="historyCountBadge">0</span>)
+          </button>
+          <button type="button" id="tabBtnBenchmark" class="tab-btn px-3 py-1.5 rounded-md font-medium text-slate-300 hover:text-white transition">
+            เทียบเคียง PDF
+          </button>
+        </nav>
+
+        <button type="button" id="btnOpenSettings" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs sm:text-sm font-medium text-amber-300 transition flex items-center gap-1.5">
+          <span>⚙️ โค้ด GS &amp; ตั้งค่า</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Connection Banner -->
+  <div class="bg-white border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2">
+        <span id="connDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span>
+        <span id="connStatusText" class="text-slate-600 font-medium">กำลังตรวจสอบการเชื่อมต่อ Google Apps Script...</span>
+      </div>
+      <div class="flex items-center gap-3">
+        <a href="https://docs.google.com/spreadsheets/d/1I9rpwE2BVjNCXi_cotgGk556fxkN8YkrdzQA5VdAh5U/edit?usp=sharing" target="_blank" rel="noopener noreferrer" class="text-emerald-700 hover:text-emerald-800 font-medium underline">
+          เปิด Google Sheet ↗
+        </a>
+        <button type="button" id="btnTestConn" class="text-blue-600 hover:text-blue-800 font-medium">
+          ทดสอบเชื่อมต่อ
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-5">
+
+    <!-- TAB 1: EDITOR & LIVE PREVIEW -->
+    <section id="viewEditor" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- Left Column: Form & AI Writer -->
+      <div class="lg:col-span-5 space-y-4">
+
+        <!-- Quick Header & Actions -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="font-bold text-slate-800 text-base">ข้อมูลบันทึกข้อความ</h2>
+            <div class="flex items-center gap-2">
+              <button type="button" id="btnLoadSample" class="text-xs px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium">
+                ตัวอย่างจาก PDF
+              </button>
+              <button type="button" id="btnClearForm" class="text-xs px-2.5 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-medium">
+                สร้างใหม่
+              </button>
+            </div>
+          </div>
+
+          <input type="hidden" id="memoId" value="" />
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">วันที่ (เลือกจากปฏิทิน)</label>
+              <input type="date" id="inputDatePicker" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">วันที่แสดงในเอกสาร</label>
+              <input type="text" id="inputDocDate" placeholder="เช่น ๖ ธันวาคม ๒๕๖๙" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+            </div>
+          </div>
+
+          <div class="mt-3">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">เรื่อง <span class="text-rose-500">*</span></label>
+            <input type="text" id="inputSubject" placeholder="ระบุชื่อเรื่องบันทึกข้อความ" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">ส่วนราชการ</label>
+              <input type="text" id="inputDepartment" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">โทร.</label>
+              <input type="text" id="inputPhone" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">ที่ (เลขที่หนังสือ)</label>
+              <input type="text" id="inputDocNumber" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">เรียน (ผู้รับ)</label>
+              <input type="text" id="inputRecipient" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+            </div>
+          </div>
+        </div>
+
+        <!-- AI Writer Card -->
+        <div class="bg-gradient-to-br from-indigo-50 via-blue-50 to-white rounded-xl shadow-sm border border-blue-200 p-4">
+          <div class="flex items-center justify-between mb-2">
+            <h2 class="font-bold text-indigo-950 text-sm flex items-center gap-1.5">
+              <span>✨ ผู้ช่วย AI เขียนเนื้อหาบันทึกข้อความ</span>
+            </h2>
+            <span class="text-[11px] px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 font-medium">3 ย่อหน้ามาตรฐาน</span>
+          </div>
+
+          <div class="space-y-2.5">
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">ประเภท / วัตถุประสงค์</label>
+              <select id="aiMemoType" class="w-full rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="ขออนุมัติ">ขออนุมัติ / ขอพิจารณาทบทวน</option>
+                <option value="ขอความอนุเคราะห์">ขอความอนุเคราะห์ / ประสานงาน</option>
+                <option value="รายงานผล">รายงานผลการดำเนินงาน</option>
+                <option value="แจ้งเพื่อทราบ">แจ้งเพื่อทราบ / ประชาสัมพันธ์</option>
+                <option value="ขอเบิกจ่าย">ขออนุมัติเบิกจ่าย / งบประมาณ</option>
+              </select>
+            </div>
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label class="block text-xs font-medium text-slate-700">ประเด็นสำคัญ / พูดสั่งงาน (เช่น อยากได้บันทึกข้อความเกี่ยวกับ...)</label>
+                <button type="button" id="btnVoiceMic" class="px-2.5 py-1 rounded-full bg-rose-100 hover:bg-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-1 transition">
+                  <span id="micIcon">🎤</span>
+                  <span id="micLabel">พูดสั่งด้วยเสียง</span>
+                </button>
+              </div>
+              <textarea id="aiKeyPoints" rows="3" placeholder="พิมพ์หรือกด 🎤 พูดได้เลย เช่น อยากได้บันทึกข้อความเกี่ยวกับขออนุมัติจัดซื้อเครื่องฟอกเลือดฉุกเฉิน 2 เครื่อง..." class="w-full rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+              <div id="voiceStatus" class="hidden mt-1 text-[11px] text-rose-600 font-medium flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-rose-600 animate-ping inline-block"></span>
+                <span>กำลังฟังเสียงภาษาไทย... กดปุ่มไมค์อีกครั้งเมื่อพูดจบ</span>
+              </div>
+            </div>
+            <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+              <input type="checkbox" id="toggleAutoWordAfterAI" class="rounded text-indigo-600 focus:ring-indigo-500" />
+              <span>เมื่อ AI เรียบเรียงเสร็จ ให้บันทึกเป็น Word (.docx) อัตโนมัติ</span>
+            </label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button type="button" id="btnGenerateAI" class="w-full py-2.5 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs sm:text-sm shadow-sm transition flex items-center justify-center gap-1.5">
+                <span id="aiBtnLabel">✨ ให้ AI เรียบเรียง &amp; จัดรูปแบบ</span>
+              </button>
+              <button type="button" id="btnQuickSaveWord" class="w-full py-2.5 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs sm:text-sm shadow-sm transition flex items-center justify-center gap-1.5">
+                <span>📄 Save Word (.docx)</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Body & Signer Card -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-semibold text-slate-700">เนื้อหาบันทึกข้อความ (เว้นบรรทัด 1 ครั้งเพื่อขึ้นย่อหน้าใหม่)</label>
+            <label class="flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer select-none">
+              <input type="checkbox" id="toggleThaiDigits" checked class="rounded text-blue-600 focus:ring-blue-500" />
+              <span>ใช้เลขไทย (๐-๙)</span>
+            </label>
+          </div>
+          <textarea id="inputBody" rows="10" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm leading-relaxed focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">คำลงท้าย</label>
+            <input type="text" id="inputClosing" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">ชื่อผู้ลงนาม (ใส่ในวงเล็บ)</label>
+              <input type="text" id="inputSignerName" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">ตำแหน่ง</label>
+              <input type="text" id="inputSignerTitle" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column: Live A4 Preview & Export Bar -->
+      <div class="lg:col-span-7 space-y-3">
+        <!-- Sticky Toolbar -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-2 sticky top-16 z-20">
+          <span class="text-xs font-semibold text-slate-600">ตัวอย่างเอกสาร A4 (สัดส่วนจริง)</span>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="btnSaveToSheet" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition">
+              💾 บันทึกขึ้น Google Sheet
+            </button>
+            <button type="button" id="btnExportWord" class="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition">
+              📄 บันทึกเป็น Word (.docx)
+            </button>
+            <button type="button" id="btnPrint" class="px-3.5 py-2 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold shadow-sm transition">
+              🖨️ ปริ้น / PDF
+            </button>
+          </div>
+        </div>
+
+        <!-- A4 Preview Sheet -->
+        <div class="overflow-x-auto pb-6">
+          <div id="printArea" class="a4-paper sarabun-doc">
+            <!-- Header: Garuda + บันทึกข้อความ -->
+            <div class="flex items-end mb-4 relative">
+              <div class="w-16 h-16 flex-shrink-0 flex items-center justify-start">
+                <!-- ตราครุฑมาตรฐานราชการ (สูง 1.5 ซม. ตามระเบียบงานสารบรรณ) -->
+                <img id="garudaImg" src="data:image/png;base64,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" alt="ตราครุฑ" style="height: 1.5cm; width: auto; object-fit: contain;" />
+              </div>
+              <div class="flex-1 text-center pr-12">
+                <span class="font-bold tracking-wide" style="font-size: 29pt; line-height: 1;">บันทึกข้อความ</span>
+              </div>
+            </div>
+
+            <!-- Metadata Lines -->
+            <div class="space-y-0.5 mb-3" style="line-height: 1.15;">
+              <!-- ส่วนราชการ & โทร. -->
+              <div class="flex items-baseline gap-1.5">
+                <span class="font-bold whitespace-nowrap">ส่วนราชการ</span>
+                <span id="prevDepartment" class="dotted-line flex-1 px-1"></span>
+                <span class="font-bold whitespace-nowrap ml-1">โทร.</span>
+                <span id="prevPhone" class="dotted-line w-32 px-1 whitespace-nowrap"></span>
+              </div>
+
+              <!-- ที่ & วันที่ -->
+              <div class="flex items-baseline gap-1.5">
+                <span class="font-bold whitespace-nowrap">ที่</span>
+                <span id="prevDocNumber" class="dotted-line flex-1 px-1"></span>
+                <span class="font-bold whitespace-nowrap ml-2">วันที่</span>
+                <span id="prevDocDate" class="dotted-line flex-1 px-1 text-center"></span>
+              </div>
+
+              <!-- เรื่อง -->
+              <div class="flex items-baseline gap-1.5">
+                <span class="font-bold whitespace-nowrap">เรื่อง</span>
+                <span id="prevSubject" class="dotted-line flex-1 px-1"></span>
+              </div>
+
+              <!-- เรียน -->
+              <div class="flex items-baseline gap-2 pt-1.5">
+                <span class="font-bold whitespace-nowrap">เรียน</span>
+                <span id="prevRecipient" class="flex-1"></span>
+              </div>
+            </div>
+
+            <!-- Body Paragraphs -->
+            <div id="prevBody" class="mt-2"></div>
+
+            <!-- Closing -->
+            <div id="prevClosing" class="memo-paragraph mt-2"></div>
+
+            <!-- Signature -->
+            <div class="mt-10 flex justify-end">
+              <div class="w-72 text-center">
+                <div id="prevSignerName"></div>
+                <div id="prevSignerTitle"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: HISTORY (GROUPED BY MONTH & SORTED BY SUBJECT) -->
+    <section id="viewHistory" class="hidden space-y-4">
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="font-bold text-slate-800 text-lg">คลังบันทึกข้อความย้อนหลัง</h2>
+          <p class="text-xs text-slate-500">แยกหัวข้อตามเดือน และเรียงลำดับตามชื่อเรื่อง (ก-ฮ / A-Z) อัตโนมัติ</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <input type="text" id="historySearch" placeholder="ค้นหาชื่อเรื่อง / เลขที่..." class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-blue-500" />
+          <select id="historyMonthFilter" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="ALL">ทุกเดือน</option>
+          </select>
+          <button type="button" id="btnRefreshHistory" class="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium transition">
+            🔄 ซิงค์ข้อมูล
+          </button>
+        </div>
+      </div>
+
+      <div id="historyContainer" class="space-y-5"></div>
+    </section>
+
+    <!-- TAB 3: BENCHMARK COMPARISON WITH PDF -->
+    <section id="viewBenchmark" class="hidden space-y-4">
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+        <h2 class="font-bold text-slate-800 text-lg mb-1">ผลการศึกษาและเทียบเคียงมาตรฐานจากไฟล์ PDF ต้นฉบับ</h2>
+        <p class="text-sm text-slate-600 mb-4">เทียบเคียงจากเอกสาร <span class="font-semibold text-slate-800">บันทึกข้อความ_ค่าตอบแทนเวรออนคอล_พร้อมเอก.pdf</span> (หน่วยไตเทียม กลุ่มการพยาบาล สถาบันบำราศนราดูร)</p>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm border-collapse">
+            <thead>
+              <tr class="bg-slate-800 text-white text-left">
+                <th class="p-3 rounded-tl-lg">องค์ประกอบเอกสาร</th>
+                <th class="p-3">ค่ามาตรฐานที่พบใน PDF ต้นฉบับ</th>
+                <th class="p-3 rounded-tr-lg">การตั้งค่าในเทมเพลต &amp; ไฟล์ Word</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200">
+              <tr class="bg-slate-50">
+                <td class="p-3 font-semibold">ขนาดกระดาษ &amp; ขอบ</td>
+                <td class="p-3">A4 (ขอบบน ~2.5 ซม., ซ้าย ~3.0 ซม., ขวา ~2.0 ซม., ล่าง ~2.0 ซม.)</td>
+                <td class="p-3 text-emerald-700 font-medium">กำหนด `@page size: A4` และระยะขอบตรงตามมาตรฐานพร้อมปริ้น</td>
+              </tr>
+              <tr>
+                <td class="p-3 font-semibold">ฟอนต์และขนาด</td>
+                <td class="p-3">TH SarabunPSK • หัวข้อ "บันทึกข้อความ" 29 pt ตัวหนา • เนื้อหา 16 pt</td>
+                <td class="p-3 text-emerald-700 font-medium">ใช้ TH SarabunPSK / Sarabun 16 pt และหัวเรื่อง 29 pt ตัวหนา</td>
+              </tr>
+              <tr class="bg-slate-50">
+                <td class="p-3 font-semibold">หัวกระดาษ (ส่วนราชการ/ที่/วันที่/เรื่อง)</td>
+                <td class="p-3">ตราครุฑซ้ายบน • เส้นประไข่ปลาใต้ข้อความ • `ที่` กับ `วันที่` อยู่บรรทัดเดียวกัน</td>
+                <td class="p-3 text-emerald-700 font-medium">จัดวางตราครุฑซ้ายบน พร้อมเส้นประไข่ปลาอัตโนมัติทั้งบนเว็บและ Word</td>
+              </tr>
+              <tr>
+                <td class="p-3 font-semibold">การย่อหน้าและข้อย่อย</td>
+                <td class="p-3">ย่อหน้าแรกของทุกพารากราฟลึก 2.5 ซม. (1 แท็บ) • ข้อย่อย `๑) ๒) ๓)` ย่อหน้าตรงกัน</td>
+                <td class="p-3 text-emerald-700 font-medium">ตั้งค่า `text-indent: 2.5cm` และจัดแนวชิดขอบ (Justify) อัตโนมัติ</td>
+              </tr>
+              <tr class="bg-slate-50">
+                <td class="p-3 font-semibold">โครงสร้างเนื้อหา 3 ส่วน</td>
+                <td class="p-3">1) เหตุ/ที่มา ("ด้วย...") 2) ข้อเท็จจริง/สถิติ/ระเบียบ 3) สรุปข้อพิจารณา + "จึงเรียนมาเพื่อ..."</td>
+                <td class="p-3 text-emerald-700 font-medium">AI System Prompt ถูกออกแบบให้เขียนเรียง 3 ย่อหน้าตามโครงสร้างนี้โดยเฉพาะ</td>
+              </tr>
+              <tr>
+                <td class="p-3 font-semibold">ตัวเลขและคำลงท้าย</td>
+                <td class="p-3">ใช้เลขไทย `๐-๙` ตลอดทั้งฉบับ • ลงชื่อในวงเล็บ + ตำแหน่งกึ่งกลางค่อนขวา</td>
+                <td class="p-3 text-emerald-700 font-medium">มีปุ่มสลับเลขไทย `๐-๙` อัตโนมัติ และบล็อกลงนามตรงตำแหน่งมาตรฐาน</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODAL: SETTINGS & GOOGLE APPS SCRIPT CODE -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <h3 class="font-bold text-base">ตั้งค่าการเชื่อมต่อ &amp; โค้ด Google Apps Script (Code.gs)</h3>
+        <button type="button" id="btnCloseSettings" class="text-slate-300 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4 text-sm">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Google Apps Script Web App URL (/exec)</label>
+          <input type="url" id="settingGasUrl" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Gemini API Key (ไม่บังคับ — ใส่เพื่อให้ AI เขียนได้ทันทีจากหน้าเว็บ หรือใส่ใน Script Properties)</label>
+          <input type="password" id="settingGeminiKey" placeholder="AIzaSy..." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono" />
+        </div>
+
+        <div class="flex justify-end gap-2">
+          <button type="button" id="btnSaveSettings" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs">
+            บันทึกการตั้งค่า
+          </button>
+        </div>
+
+        <hr class="border-slate-200" />
+
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <div>
+              <h4 class="font-bold text-slate-800">โค้ด Code.gs (คัดลอกไปวางใน Apps Script แล้ว Deploy เป็น Web App)</h4>
+              <p class="text-xs text-slate-500">สร้างคอลัมน์ใน Sheet ID `1I9rpwE2BVjNCXi_cotgGk556fxkN8YkrdzQA5VdAh5U` ให้อัตโนมัติหากยังไม่มี</p>
+            </div>
+            <button type="button" id="btnCopyGsCode" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
+              📋 คัดลอกโค้ด GS
+            </button>
+          </div>
+          <pre id="gsCodeDisplay" class="bg-slate-900 text-emerald-300 p-3 rounded-xl text-[11px] leading-relaxed overflow-x-auto max-h-64 font-mono"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: DELETE CONFIRMATION -->
+  <div id="deleteModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-xl max-w-sm w-full p-5 space-y-4">
+      <h3 class="font-bold text-slate-800 text-base">ยืนยันการลบบันทึกข้อความ</h3>
+      <p id="deleteModalText" class="text-sm text-slate-600"></p>
+      <div class="flex justify-end gap-2">
+        <button type="button" id="btnCancelDelete" class="px-3.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium">ยกเลิก</button>
+        <button type="button" id="btnConfirmDelete" class="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold">ลบข้อมูล</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl shadow-lg text-sm font-medium text-white bg-slate-900 transition-all"></div>
+
+  <script>
+    (function() {
+      const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbwmcPiBwOx70TlqugmzowoATKT4mNtFJdGY8K4dYrdBHx2NUlVZhpTrUSV3TBvpblVJ/exec';
+      const STORAGE_KEY_MEMOS = 'thai_memo_local_cache_v1';
+      const STORAGE_KEY_SETTINGS = 'thai_memo_settings_v1';
+
+      const THAI_MONTHS = [
+        'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
+        'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'
+      ];
+
+      const GS_CODE_SOURCE = `/**
+ * ระบบบันทึกข้อความราชการอัจฉริยะ (สำหรับใช้งานร่วมกับ GitHub Pages + Google Sheet + Gemini AI)
+ * Spreadsheet ID: 1I9rpwE2BVjNCXi_cotgGk556fxkN8YkrdzQA5VdAh5U
+ *
+ * วิธีตั้งค่า AI Key สำหรับแชร์ให้ทีมใช้ร่วมกัน:
+ * 1) ไปที่ Project Settings (รูปเฟืองด้านซ้าย) > Script Properties
+ * 2) กด Add script property -> Property: GEMINI_API_KEY | Value: <ใส่ API Key ของคุณ>
+ * 3) กดเลือกฟังก์ชัน setupAuth ด้านบน แล้วกด Run 1 ครั้ง เพื่อปลดล็อคสิทธิ์การเชื่อมต่อภายนอก
+ * 4) กด Deploy > New deployment (หรือ Manage deployments) > Web app (Who has access: Anyone)
+ */
+
+const SPREADSHEET_ID = '1I9rpwE2BVjNCXi_cotgGk556fxkN8YkrdzQA5VdAh5U';
+const SHEET_NAME = 'Memos';
+
+const HEADERS = [
+  'ID',
+  'CreatedAt',
+  'UpdatedAt',
+  'MonthKey',     // รูปแบบ YYYY-MM สำหรับจัดกลุ่มเดือน
+  'MonthLabel',   // เช่น ธันวาคม ๒๕๖๙
+  'Department',   // ส่วนราชการ
+  'Phone',        // โทร.
+  'DocNumber',    // ที่
+  'DocDate',      // วันที่
+  'Subject',      // เรื่อง
+  'Recipient',    // เรียน
+  'Body',         // เนื้อหาทั้งหมด
+  'Closing',      // คำลงท้าย
+  'SignerName',   // ชื่อผู้ลงนาม
+  'SignerTitle',  // ตำแหน่งผู้ลงนาม
+  'UseThaiDigits' // true/false
+];
+
+// 🔴 ฟังก์ชันสำหรับปลดล็อคสิทธิ์ AI และสร้างคอลัมน์ในชีต (กด Run แค่ครั้งเดียว)
+function setupAuth() {
+  UrlFetchApp.fetch('https://google.com');
+  ensureSheetAndHeaders_();
+}
+
+/**
+ * ตรวจสอบและสร้างชีต + คอลัมน์อัตโนมัติหากยังไม่มี
+ */
+function ensureSheetAndHeaders_() {
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  let sheet = ss.getSheetByName(SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(SHEET_NAME);
+  }
+
+  const lastCol = sheet.getLastColumn();
+  if (sheet.getLastRow() === 0 || lastCol === 0) {
+    sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);
+    styleHeaderRow_(sheet, HEADERS.length);
+    return sheet;
+  }
+
+  const existingHeaders = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+  const missingHeaders = HEADERS.filter(function(h) {
+    return existingHeaders.indexOf(h) === -1;
+  });
+
+  if (missingHeaders.length > 0) {
+    const startCol = existingHeaders.length + 1;
+    sheet.getRange(1, startCol, 1, missingHeaders.length).setValues([missingHeaders]);
+    styleHeaderRow_(sheet, existingHeaders.length + missingHeaders.length);
+  }
+
+  return sheet;
+}
+
+function styleHeaderRow_(sheet, totalCols) {
+  const range = sheet.getRange(1, 1, 1, totalCols);
+  range.setFontWeight('bold')
+       .setBackground('#1e3a8a')
+       .setFontColor('#ffffff')
+       .setHorizontalAlignment('center');
+  sheet.setFrozenRows(1);
+}
+
+function jsonResponse_(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doGet(e) {
+  try {
+    const action = (e && e.parameter && e.parameter.action) ? e.parameter.action : 'list';
+    if (action === 'ping') {
+      ensureSheetAndHeaders_();
+      return jsonResponse_({ ok: true, message: 'เชื่อมต่อ Google Apps Script สำเร็จ' });
+    }
+    if (action === 'list') {
+      return jsonResponse_(listMemos_());
+    }
+    return jsonResponse_({ ok: false, error: 'Unknown action: ' + action });
+  } catch (err) {
+    return jsonResponse_({ ok: false, error: err.toString() });
+  }
+}
+
+function doPost(e) {
+  try {
+    const raw = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
+    const payload = JSON.parse(raw);
+    const action = payload.action || '';
+
+    if (action === 'list') {
+      return jsonResponse_(listMemos_());
+    }
+    if (action === 'save') {
+      return jsonResponse_(saveMemo_(payload.memo || {}));
+    }
+    if (action === 'delete') {
+      return jsonResponse_(deleteMemo_(payload.id));
+    }
+    if (action === 'generate_ai') {
+      return jsonResponse_(generateMemoWithAI_(payload.promptData || {}, payload.apiKey || ''));
+    }
+
+    return jsonResponse_({ ok: false, error: 'Unknown action: ' + action });
+  } catch (err) {
+    return jsonResponse_({ ok: false, error: err.toString() });
+  }
+}
+
+function listMemos_() {
+  const sheet = ensureSheetAndHeaders_();
+  const data = sheet.getDataRange().getValues();
+  if (data.length <= 1) {
+    return { ok: true, memos: [], groupedByMonth: [] };
+  }
+
+  const headers = data[0];
+  const memos = [];
+
+  for (var r = 1; r < data.length; r++) {
+    const row = data[r];
+    if (!row[0] && !row[9]) continue;
+    var item = {};
+    for (var c = 0; c < headers.length; c++) {
+      item[headers[c]] = row[c];
+    }
+    memos.push(item);
+  }
+
+  var groupsMap = {};
+  memos.forEach(function(m) {
+    var key = String(m.MonthKey || 'ไม่ระบุเดือน');
+    var label = String(m.MonthLabel || key);
+    if (!groupsMap[key]) {
+      groupsMap[key] = { monthKey: key, monthLabel: label, items: [] };
+    }
+    groupsMap[key].items.push(m);
+  });
+
+  var groupedByMonth = Object.keys(groupsMap)
+    .sort(function(a, b) { return b.localeCompare(a); })
+    .map(function(key) {
+      var group = groupsMap[key];
+      group.items.sort(function(a, b) {
+        return String(a.Subject || '').localeCompare(String(b.Subject || ''), 'th');
+      });
+      return group;
+    });
+
+  return { ok: true, memos: memos, groupedByMonth: groupedByMonth };
+}
+
+function saveMemo_(memo) {
+  const sheet = ensureSheetAndHeaders_();
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0];
+  const now = new Date().toISOString();
+
+  const id = memo.ID || ('MEMO-' + new Date().getTime());
+  memo.ID = id;
+  memo.UpdatedAt = now;
+  if (!memo.CreatedAt) memo.CreatedAt = now;
+
+  var rowValues = headers.map(function(h) {
+    return memo[h] !== undefined && memo[h] !== null ? memo[h] : '';
+  });
+
+  var idCol = headers.indexOf('ID');
+  var existingRowIndex = -1;
+  for (var r = 1; r < data.length; r++) {
+    if (String(data[r][idCol]) === String(id)) {
+      existingRowIndex = r + 1;
+      break;
+    }
+  }
+
+  if (existingRowIndex > 0) {
+    sheet.getRange(existingRowIndex, 1, 1, rowValues.length).setValues([rowValues]);
+  } else {
+    sheet.appendRow(rowValues);
+  }
+
+  return { ok: true, id: id, memo: memo };
+}
+
+function deleteMemo_(id) {
+  if (!id) return { ok: false, error: 'Missing ID' };
+  const sheet = ensureSheetAndHeaders_();
+  const data = sheet.getDataRange().getValues();
+  const idCol = data[0].indexOf('ID');
+
+  for (var r = 1; r < data.length; r++) {
+    if (String(data[r][idCol]) === String(id)) {
+      sheet.deleteRow(r + 1);
+      return { ok: true, deletedId: id };
+    }
+  }
+  return { ok: false, error: 'Not found' };
+}
+
+/**
+ * เรียก Gemini AI ช่วยเขียนเนื้อหาบันทึกข้อความราชการ
+ * ลำดับการใช้ Key: 1) Key ที่ส่งมาจากหน้าเว็บ -> 2) Script Properties (GEMINI_API_KEY)
+ */
+function generateMemoWithAI_(promptData, clientApiKey) {
+  const scriptKey = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
+  const apiKey = clientApiKey || scriptKey;
+
+  if (!apiKey) {
+    return {
+      ok: false,
+      error: 'ยังไม่ได้ตั้งค่า GEMINI_API_KEY (ใส่ที่หน้าเว็บ หรือใน Script Properties ของ Apps Script)'
+    };
+  }
+
+  const systemPrompt = [
+    'คุณคือผู้เชี่ยวชาญงานสารบรรณราชการไทย (ระเบียบสำนักนายกรัฐมนตรีว่าด้วยงานสารบรรณ)',
+    'จงเขียนเฉพาะ "เนื้อหาของบันทึกข้อความ" (ไม่ต้องใส่หัวเรื่อง ส่วนราชการ ที่ วันที่ เรื่อง เรียน หรือคำลงท้าย/ชื่อผู้ลงนาม)',
+    'โครงสร้างต้องแบ่งเป็น 3 ย่อหน้าหลัก ตามมาตรฐานบันทึกข้อความราชการ:',
+    'ย่อหน้า 1 (เหตุ/ที่มา): ขึ้นต้นด้วย "ด้วย..." อธิบายภารกิจ ความจำเป็น หรือปัญหา และลงท้ายเชื่อมโยงด้วย "...นั้น" หรือ "...จึง..."',
+    'ย่อหน้า 2 (ข้อเท็จจริง/รายละเอียด): อธิบายรายละเอียด ข้อเท็จจริง สถิติ หลักเกณฑ์ หรือรายการข้อย่อย (หากมีข้อย่อยใช้ ๑) ๒) ๓) ขึ้นบรรทัดใหม่)',
+    'ย่อหน้า 3 (ข้อพิจารณา/สรุป): ขึ้นต้นด้วย "จากข้อมูลดังกล่าว..." หรือ "ในการนี้..." เพื่อขอความอนุเคราะห์/เสนอพิจารณา พร้อมระบุเอกสารแนบ (ถ้ามี)',
+    'ใช้ภาษาราชการที่สุภาพ กระชับ ชัดเจน เป็นทางการ และเว้นบรรทัดระหว่างย่อหน้า 1 บรรทัด (\\\\n\\\\n)'
+  ].join('\\n');
+
+  const userPrompt = [
+    'ส่วนราชการ: ' + (promptData.department || '-'),
+    'เรื่อง: ' + (promptData.subject || '-'),
+    'เรียน: ' + (promptData.recipient || '-'),
+    'วันที่: ' + (promptData.docDate || '-'),
+    'ประเด็นสำคัญ/รายละเอียด: ' + (promptData.keyPoints || 'เขียนตามชื่อเรื่องให้สมบูรณ์เหมาะสม')
+  ].join('\\n');
+
+  const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + encodeURIComponent(apiKey);
+  const body = {
+    system_instruction: { parts: [{ text: systemPrompt }] },
+    contents: [{ parts: [{ text: userPrompt }] }],
+    generationConfig: { temperature: 0.4, maxOutputTokens: 1500 }
+  };
+
+  const res = UrlFetchApp.fetch(url, {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify(body),
+    muteHttpExceptions: true
+  });
+
+  const code = res.getResponseCode();
+  const json = JSON.parse(res.getContentText());
+  if (code !== 200) {
+    return { ok: false, error: (json.error && json.error.message) ? json.error.message : 'Gemini API Error ' + code };
+  }
+
+  const text = json.candidates && json.candidates[0] && json.candidates[0].content && json.candidates[0].content.parts
+    ? json.candidates[0].content.parts.map(function(p) { return p.text || ''; }).join('')
+    : '';
+
+  return { ok: true, text: text.trim() };
+}
+`;
+
+      const SAMPLE_MEMO = {
+        ID: '',
+        Department: 'หน่วยไตเทียม กลุ่มการพยาบาล',
+        Phone: '๐๒-๕๙๐๓๖๒๘',
+        DocNumber: 'สธ. ๐๔๑๕.๔/',
+        DocDate: 'ธันวาคม ๒๕๖๙',
+        MonthKey: '2026-12',
+        MonthLabel: 'ธันวาคม ๒๕๖๙',
+        Subject: 'ขอให้พิจารณาทบทวนหลักเกณฑ์และอัตราค่าตอบแทนเวรออนคอล (On call) นอกเวลาราชการ สำหรับพยาบาลไตเทียม',
+        Recipient: 'ผู้อำนวยการสถาบันบำราศนราดูร ผ่านรองผู้อำนวยการสถาบันฝ่ายการพยาบาล',
+        Body: `ด้วยหน่วยไตเทียม กลุ่มการพยาบาล สถาบันบำราศนราดูร มีภารกิจรองรับการให้บริการบำบัดทดแทนไตแก่ผู้ป่วยวิกฤตฉุกเฉิน นอกเวลาราชการตลอด ๒๔ ชั่วโมง เช่น ภาวะโพแทสเซียมในเลือดสูงวิกฤต ภาวะน้ำท่วมปอดรุนแรง และการช่วยแพทย์ใส่สายสวนหลอดเลือดเพื่อการฟอกเลือดฉุกเฉินซึ่งเป็นภาวะวิกฤตที่รุนแรงและส่งผลต่อชีวิตผู้ป่วย หากผู้ป่วยได้รับการบำบัดทดแทนไตอย่างทันท่วงทีจะช่วยลดภาวะคุกคามต่อชีวิต เพิ่มโอกาสรอดชีวิต และลดภาวะแทรกซ้อนที่อาจเกิดขึ้นภายหลังได้นั้น ปัจจุบันหน่วยงานมีพยาบาลวิชาชีพที่ปฏิบัติหน้าที่เวรออนคอล (On call) นอกเวลาราชการเพียง ๒ คน ซึ่งต้องอยู่เตรียมความพร้อมตลอดเวร และหมุนเวียนรับผิดชอบเวรออนคอลทุกวัน เฉลี่ยคนละ ๒๓ เวรต่อเดือน
+
+สำหรับค่าตอบแทนเวรออนคอล (On call) นอกเวลาราชการที่พยาบาลได้รับในปัจจุบัน คำนวณจากชั่วโมงที่ปฏิบัติงานจริงในอัตรา ๘๑.๒๕ บาทต่อชั่วโมง เบิกได้ตามจำนวนชั่วโมงที่ปฏิบัติงานจริงต่อราย (เฉลี่ยรายละ ๕ ชั่วโมง) คิดเป็นเงินประมาณรายละ ๔๐๖.๒๕ บาท จากสถิติการเบิกค่าตอบแทนย้อนหลัง ๓ เดือน พบว่า
+๑) เดือนพฤษภาคม ๒๕๖๙ ปฏิบัติงานจริง จำนวน ๒ เวร รวม ๑๐ ชั่วโมง เบิกค่าตอบแทนได้ ๘๑๒.๕๐ บาท
+๒) เดือนมิถุนายน ๒๕๖๙ ปฏิบัติงานจริง จำนวน ๑ เวร รวม ๕ ชั่วโมง เบิกค่าตอบแทนได้ ๔๐๖.๒๕ บาท
+๓) เดือนกรกฎาคม ๒๕๖๙ ปฏิบัติงานจริง จำนวน ๓ เวร รวม ๑๕ ชั่วโมง เบิกค่าตอบแทนได้ ๑,๒๑๘.๗๕ บาท
+เฉลี่ย ๓ เดือน ได้รับค่าตอบแทนเดือนละประมาณ ๘๑๒.๕๐ บาทเท่านั้น
+
+จากข้อมูลดังกล่าว จะเห็นได้ว่าจำนวนการขึ้นเวรออนคอล (On call) นอกเวลาราชการประมาณ ๒๓ วันต่อเดือน แต่พยาบาลต้องอยู่เตรียมพร้อมเดินทางกลับมาปฏิบัติงานได้ทันทีตลอดเวลา ประกอบกับภาวะเศรษฐกิจปัจจุบันที่ค่าครองชีพเพิ่มสูงขึ้นอย่างรวดเร็ว ทำให้เสียโอกาสในการหารายได้พิเศษ ทั้งนี้ หลักเกณฑ์ วิธีการ และเงื่อนไขการจ่ายเงินค่าตอบแทน สำหรับเจ้าหน้าที่ที่ปฏิบัติงานให้กับหน่วยบริการในสังกัดกระทรวงสาธารณสุข พ.ศ. ๒๕๖๖ ข้อ ๙ กำหนดให้คณะกรรมการบริหารหน่วยบริการพิจารณากำหนดอัตราค่าตอบแทนการปฏิบัติงานในลักษณะเวรรอให้บริการ (On call) ได้ตามความเหมาะสม เทียบเคียงตามส่วนของค่าตอบแทนในข้อ ๕ (พยาบาลวิชาชีพ คนละ ๖๕๐ บาทต่อเวร) ปรากฏตามเอกสารแนบ ๑
+
+อย่างไรก็ตามพยาบาลทุกคนยังคงตั้งใจปฏิบัติหน้าที่อย่างเต็มความสามารถ ด้วยความห่วงใยในความปลอดภัยของผู้ป่วยเป็นสำคัญมาโดยตลอด จึงใคร่ขอความกรุณาท่านผู้บริหาร โปรดพิจารณาทบทวนความเหมาะสมของอัตราค่าตอบแทนดังกล่าว พร้อมนี้ได้แนบลักษณะหน้าที่ และความรับผิดชอบของตำแหน่ง (ค่างาน) มาเพื่อประกอบการพิจารณา ตามเอกสารแนบ ๒`,
+        Closing: 'จึงเรียนมาเพื่อโปรดพิจารณาอนุมัติ จะเป็นพระคุณยิ่ง',
+        SignerName: '(นางสาวอ้อมอารีย์ พุทธาวันดี)',
+        SignerTitle: 'หัวหน้าหน่วยไตเทียม',
+        UseThaiDigits: true
+      };
+
+      // State
+      let memosCache = [];
+      let pendingDeleteId = null;
+      let settings = {
+        gasUrl: DEFAULT_GAS_URL,
+        geminiKey: ''
+      };
+
+      // DOM Elements
+      const el = (id) => document.getElementById(id);
+
+      function toThaiDigits(str) {
+        if (!str) return '';
+        const thai = ['๐', '๑', '๒', '๓', '๔', '๕', '๖', '๗', '๘', '๙'];
+        return String(str).replace(/[0-9]/g, (d) => thai[Number(d)]);
+      }
+
+      function toArabicDigits(str) {
+        if (!str) return '';
+        const map = { '๐':'0','๑':'1','๒':'2','๓':'3','๔':'4','๕':'5','๖':'6','๗':'7','๘':'8','๙':'9' };
+        return String(str).replace(/[๐-๙]/g, (d) => map[d]);
+      }
+
+      function escapeHtml(text) {
+        return String(text || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function showToast(msg, type = 'info') {
+        const toast = el('toast');
+        toast.textContent = msg;
+        toast.className = 'fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl shadow-lg text-sm font-medium text-white transition-all ' +
+          (type === 'error' ? 'bg-rose-600' : type === 'success' ? 'bg-emerald-600' : 'bg-slate-900');
+        toast.classList.remove('hidden');
+        clearTimeout(window.__toastTimer);
+        window.__toastTimer = setTimeout(() => toast.classList.add('hidden'), 3500);
+      }
+
+      function loadSettings() {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY_SETTINGS);
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            settings.gasUrl = parsed.gasUrl || DEFAULT_GAS_URL;
+            settings.geminiKey = parsed.geminiKey || '';
+          }
+        } catch (e) {}
+        el('settingGasUrl').value = settings.gasUrl;
+        el('settingGeminiKey').value = settings.geminiKey;
+        el('gsCodeDisplay').textContent = GS_CODE_SOURCE;
+      }
+
+      function saveSettings() {
+        settings.gasUrl = el('settingGasUrl').value.trim() || DEFAULT_GAS_URL;
+        settings.geminiKey = el('settingGeminiKey').value.trim();
+        try {
+          localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings));
+        } catch (e) {}
+        el('settingsModal').classList.add('hidden');
+        showToast('บันทึกการตั้งค่าแล้ว', 'success');
+        testGasConnection();
+      }
+
+      function formatText(val) {
+        return el('toggleThaiDigits').checked ? toThaiDigits(val) : String(val || '');
+      }
+
+      function deriveMonthInfo(datePickerVal, docDateStr) {
+        if (datePickerVal && /^\d{4}-\d{2}-\d{2}$/.test(datePickerVal)) {
+          const [y, m] = datePickerVal.split('-').map(Number);
+          const beYear = y + 543;
+          return {
+            monthKey: `${y}-${String(m).padStart(2, '0')}`,
+            monthLabel: `${THAI_MONTHS[m - 1]} ${toThaiDigits(beYear)}`
+          };
+        }
+        // Fallback: parse from Thai docDateStr e.g. "ธันวาคม ๒๕๖๙"
+        const arabicDate = toArabicDigits(docDateStr || '');
+        for (let i = 0; i < THAI_MONTHS.length; i++) {
+          if (arabicDate.includes(THAI_MONTHS[i])) {
+            const yearMatch = arabicDate.match(/(25\d{2})/);
+            const beYear = yearMatch ? Number(yearMatch[1]) : (new Date().getFullYear() + 543);
+            const ceYear = beYear - 543;
+            return {
+              monthKey: `${ceYear}-${String(i + 1).padStart(2, '0')}`,
+              monthLabel: `${THAI_MONTHS[i]} ${toThaiDigits(beYear)}`
+            };
+          }
+        }
+        const now = new Date();
+        return {
+          monthKey: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`,
+          monthLabel: `${THAI_MONTHS[now.getMonth()]} ${toThaiDigits(now.getFullYear() + 543)}`
+        };
+      }
+
+      function getCurrentMemoData() {
+        const dp = el('inputDatePicker').value;
+        const docDate = el('inputDocDate').value.trim();
+        const mInfo = deriveMonthInfo(dp, docDate);
+        return {
+          ID: el('memoId').value.trim(),
+          MonthKey: mInfo.monthKey,
+          MonthLabel: mInfo.monthLabel,
+          Department: el('inputDepartment').value.trim(),
+          Phone: el('inputPhone').value.trim(),
+          DocNumber: el('inputDocNumber').value.trim(),
+          DocDate: docDate,
+          Subject: el('inputSubject').value.trim(),
+          Recipient: el('inputRecipient').value.trim(),
+          Body: el('inputBody').value.trim(),
+          Closing: el('inputClosing').value.trim(),
+          SignerName: el('inputSignerName').value.trim(),
+          SignerTitle: el('inputSignerTitle').value.trim(),
+          UseThaiDigits: el('toggleThaiDigits').checked
+        };
+      }
+
+      function populateForm(memo) {
+        el('memoId').value = memo.ID || '';
+        el('inputDepartment').value = memo.Department || '';
+        el('inputPhone').value = memo.Phone || '';
+        el('inputDocNumber').value = memo.DocNumber || '';
+        el('inputDocDate').value = memo.DocDate || '';
+        el('inputSubject').value = memo.Subject || '';
+        el('inputRecipient').value = memo.Recipient || '';
+        el('inputBody').value = memo.Body || '';
+        el('inputClosing').value = memo.Closing || 'จึงเรียนมาเพื่อโปรดพิจารณาอนุมัติ';
+        el('inputSignerName').value = memo.SignerName || '';
+        el('inputSignerTitle').value = memo.SignerTitle || '';
+        el('toggleThaiDigits').checked = memo.UseThaiDigits !== false && memo.UseThaiDigits !== 'false';
+        renderPreview();
+      }
+
+      function renderPreview() {
+        el('prevDepartment').textContent = formatText(el('inputDepartment').value) || ' ';
+        el('prevPhone').textContent = formatText(el('inputPhone').value) || ' ';
+        el('prevDocNumber').textContent = formatText(el('inputDocNumber').value) || ' ';
+        el('prevDocDate').textContent = formatText(el('inputDocDate').value) || ' ';
+        el('prevSubject').textContent = formatText(el('inputSubject').value) || ' ';
+        el('prevRecipient').textContent = formatText(el('inputRecipient').value) || ' ';
+        el('prevClosing').textContent = formatText(el('inputClosing').value);
+        el('prevSignerName').textContent = formatText(el('inputSignerName').value);
+        el('prevSignerTitle').textContent = formatText(el('inputSignerTitle').value);
+
+        const rawBody = el('inputBody').value || '';
+        const lines = rawBody.split(/\r?\n/);
+        let html = '';
+        lines.forEach((line) => {
+          const trimmed = line.trim();
+          if (!trimmed) return;
+          const formatted = escapeHtml(formatText(trimmed));
+          if (/^([๑-๙0-9]+\)|-|\*)/.test(trimmed)) {
+            html += `<div class="memo-subitem">${formatted}</div>`;
+          } else {
+            html += `<p class="memo-paragraph">${formatted}</p>`;
+          }
+        });
+        el('prevBody').innerHTML = html || '<p class="memo-paragraph text-slate-400 italic">กรุณากรอกเนื้อหา หรือกดปุ่มให้ AI ช่วยเขียน...</p>';
+      }
+
+      function onDatePickerChange() {
+        const val = el('inputDatePicker').value;
+        if (!val) return;
+        const [y, m, d] = val.split('-').map(Number);
+        const beYear = y + 543;
+        const thaiStr = `${d} ${THAI_MONTHS[m - 1]} ${beYear}`;
+        el('inputDocDate').value = el('toggleThaiDigits').checked ? toThaiDigits(thaiStr) : thaiStr;
+        renderPreview();
+      }
+
+      // Convert SVG Garuda to PNG Base64 for Microsoft Word export
+      function getGarudaPngDataUri() {
+        const img = el('garudaImg');
+        return Promise.resolve(img ? img.src : '');
+      }
+
+      function dataUriToUint8Array(dataUri) {
+        const base64 = dataUri.split(',')[1] || '';
+        const bin = atob(base64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return bytes;
+      }
+
+      async function exportToWord() {
+        const memo = getCurrentMemoData();
+        if (!memo.Subject) {
+          showToast('กรุณากรอกชื่อเรื่องก่อนบันทึกเป็น Word', 'error');
+          return;
+        }
+
+        const garudaDataUri = await getGarudaPngDataUri();
+
+        // ใช้ docx.js สร้างไฟล์ .docx มาตรฐานราชการไทย (TH SarabunPSK 16pt)
+        if (window.docx) {
+          try {
+            const {
+              Document, Packer, Paragraph, TextRun, ImageRun,
+              Table, TableRow, TableCell, WidthType, BorderStyle,
+              AlignmentType, TabStopType, LeaderType, UnderlineType, convertMillimetersToTwip
+            } = window.docx;
+
+            const thaiFont = {
+              ascii: 'TH SarabunPSK',
+              hAnsi: 'TH SarabunPSK',
+              cs: 'TH SarabunPSK',
+              eastAsia: 'TH SarabunPSK'
+            };
+
+            const makeRun = (text, opts = {}) => new TextRun({
+              text: String(text || ''),
+              font: thaiFont,
+              size: opts.size || 32, // 32 half-points = 16 pt
+              bold: !!opts.bold,
+              underline: opts.dotted ? { type: UnderlineType.DOTTED, color: '000000' } : undefined
+            });
+
+            const noBorder = {
+              top: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+              bottom: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+              left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+              right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }
+            };
+
+            // 1. ส่วนหัว: ตราครุฑ 1.5 ซม. + คำว่า "บันทึกข้อความ" 29 pt ตัวหนา
+            const garudaCellChildren = [];
+            if (garudaDataUri) {
+              garudaCellChildren.push(new Paragraph({
+                spacing: { before: 0, after: 0 },
+                children: [
+                  new ImageRun({
+                    data: dataUriToUint8Array(garudaDataUri),
+                    transformation: { width: 57, height: 52 } // สูง ~1.5 ซม.
+                  })
+                ]
+              }));
+            } else {
+              garudaCellChildren.push(new Paragraph({ text: '' }));
+            }
+
+            const headerTable = new Table({
+              width: { size: 100, type: WidthType.PERCENTAGE },
+              borders: {
+                top: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+                bottom: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+                left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+                right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+                insideHorizontal: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+                insideVertical: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }
+              },
+              rows: [
+                new TableRow({
+                  children: [
+                    new TableCell({
+                      width: { size: 18, type: WidthType.PERCENTAGE },
+                      borders: noBorder,
+                      children: garudaCellChildren
+                    }),
+                    new TableCell({
+                      width: { size: 82, type: WidthType.PERCENTAGE },
+                      borders: noBorder,
+                      verticalAlign: 'bottom',
+                      children: [
+                        new Paragraph({
+                          alignment: AlignmentType.CENTER,
+                          indent: { right: convertMillimetersToTwip(18) },
+                          spacing: { before: 0, after: 40 },
+                          children: [makeRun('บันทึกข้อความ', { size: 58, bold: true })] // 29 pt
+                        })
+                      ]
+                    })
+                  ]
+                })
+              ]
+            });
+
+            // ความกว้างพื้นที่พิมพ์ = 210 - 28 - 20 = 162 มม.
+            const W_FULL = convertMillimetersToTwip(162);
+
+            // 2. ส่วนราชการ ... โทร. ... (อยู่บรรทัดเดียวกัน เส้นประชิดตัวอักษร)
+            const deptPara = new Paragraph({
+              spacing: { before: 60, after: 20, line: 230 },
+              tabStops: [
+                { type: TabStopType.RIGHT, position: convertMillimetersToTwip(118), leader: LeaderType.DOT },
+                { type: TabStopType.RIGHT, position: W_FULL, leader: LeaderType.DOT }
+              ],
+              children: [
+                makeRun('ส่วนราชการ ', { bold: true }),
+                makeRun(' ' + formatText(memo.Department), { dotted: true }),
+                makeRun('\t', { dotted: true }),
+                makeRun(' โทร. ', { bold: true }),
+                makeRun(formatText(memo.Phone), { dotted: true }),
+                makeRun('\t', { dotted: true })
+              ]
+            });
+
+            // 3. ที่ ... วันที่ ... (อยู่บรรทัดเดียวกัน เส้นประชิดตัวอักษร)
+            const datePara = new Paragraph({
+              spacing: { before: 0, after: 20, line: 230 },
+              tabStops: [
+                { type: TabStopType.RIGHT, position: convertMillimetersToTwip(80), leader: LeaderType.DOT },
+                { type: TabStopType.RIGHT, position: W_FULL, leader: LeaderType.DOT }
+              ],
+              children: [
+                makeRun('ที่ ', { bold: true }),
+                makeRun(' ' + formatText(memo.DocNumber), { dotted: true }),
+                makeRun('\t', { dotted: true }),
+                makeRun(' วันที่ ', { bold: true }),
+                makeRun('      ' + formatText(memo.DocDate), { dotted: true }),
+                makeRun('\t', { dotted: true })
+              ]
+            });
+
+            // 4. เรื่อง ... (เส้นประชิดตัวอักษรทุกบรรทัด)
+            const subjectPara = new Paragraph({
+              spacing: { before: 0, after: 60, line: 230 },
+              tabStops: [
+                { type: TabStopType.RIGHT, position: W_FULL, leader: LeaderType.DOT }
+              ],
+              children: [
+                makeRun('เรื่อง ', { bold: true }),
+                makeRun(' ' + formatText(memo.Subject), { dotted: true }),
+                makeRun('\t', { dotted: true })
+              ]
+            });
+
+            // 5. เรียน ... (ไม่มีเส้นประ)
+            const recipientPara = new Paragraph({
+              spacing: { before: 60, after: 100, line: 260 },
+              children: [
+                makeRun('เรียน  ', { bold: true }),
+                makeRun(formatText(memo.Recipient))
+              ]
+            });
+
+            // 6. เนื้อหา (ย่อหน้า 2.5 ซม.)
+            const bodyParas = (memo.Body || '').split(/\r?\n/).filter(l => l.trim() !== '').map((line) => {
+              const t = line.trim();
+              const txt = formatText(t);
+              if (/^([๑-๙0-9]+\)|-|\*)/.test(t)) {
+                return new Paragraph({
+                  alignment: AlignmentType.JUSTIFIED,
+                  indent: { left: convertMillimetersToTwip(25) },
+                  spacing: { before: 0, after: 60, line: 276 },
+                  children: [makeRun(txt)]
+                });
+              }
+              return new Paragraph({
+                alignment: AlignmentType.JUSTIFIED,
+                indent: { firstLine: convertMillimetersToTwip(25) },
+                spacing: { before: 0, after: 100, line: 276 },
+                children: [makeRun(txt)]
+              });
+            });
+
+            // 7. คำลงท้าย
+            const closingPara = new Paragraph({
+              alignment: AlignmentType.JUSTIFIED,
+              indent: { firstLine: convertMillimetersToTwip(25) },
+              spacing: { before: 60, after: 120, line: 276 },
+              children: [makeRun(formatText(memo.Closing))]
+            });
+
+            // 8. ลายมือชื่อ & ตำแหน่ง (กึ่งกลางค่อนขวา)
+            const blankPara = () => new Paragraph({ spacing: { before: 0, after: 0, line: 260 }, children: [makeRun('')] });
+            const signerNamePara = new Paragraph({
+              alignment: AlignmentType.CENTER,
+              indent: { left: convertMillimetersToTwip(72) },
+              spacing: { before: 0, after: 20, line: 260 },
+              children: [makeRun(formatText(memo.SignerName))]
+            });
+            const signerTitlePara = new Paragraph({
+              alignment: AlignmentType.CENTER,
+              indent: { left: convertMillimetersToTwip(72) },
+              spacing: { before: 0, after: 0, line: 260 },
+              children: [makeRun(formatText(memo.SignerTitle))]
+            });
+
+            const doc = new Document({
+              sections: [{
+                properties: {
+                  page: {
+                    size: {
+                      width: convertMillimetersToTwip(210),
+                      height: convertMillimetersToTwip(297)
+                    },
+                    margin: {
+                      top: convertMillimetersToTwip(22),
+                      bottom: convertMillimetersToTwip(20),
+                      left: convertMillimetersToTwip(28),
+                      right: convertMillimetersToTwip(20)
+                    }
+                  }
+                },
+                children: [
+                  headerTable,
+                  deptPara,
+                  datePara,
+                  subjectPara,
+                  recipientPara,
+                  ...bodyParas,
+                  closingPara,
+                  blankPara(),
+                  blankPara(),
+                  blankPara(),
+                  signerNamePara,
+                  signerTitlePara
+                ]
+              }]
+            });
+
+            const blob = await Packer.toBlob(doc);
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const safeName = (memo.Subject || 'บันทึกข้อความ').replace(/[\\/:*?"<>|]/g, '_').slice(0, 60);
+            a.href = url;
+            a.download = `${safeName}.docx`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('บันทึกไฟล์ Word (.docx) มาตรฐานราชการสำเร็จ', 'success');
+            return;
+          } catch (err) {
+            console.error('DOCX error:', err);
+          }
+        }
+        showToast('ไม่สามารถโหลดตัวสร้าง .docx ได้ กรุณาใช้ปุ่ม ปริ้น / PDF แทน', 'error');
+      }
+
+      // Local fallback AI generator if no Gemini API Key is set
+      function buildStructuredFallbackBody(subject, dept, type, keyPoints) {
+        const cleanSubj = subject || 'เรื่องดังกล่าว';
+        const cleanDept = dept || 'หน่วยงาน';
+        const kp = keyPoints ? keyPoints.trim() : `การดำเนินงานตามภารกิจของหน่วยงานให้มีประสิทธิภาพและสอดคล้องกับแนวทางปฏิบัติ`;
+
+        return `ด้วย ${cleanDept} มีความจำเป็นต้องดำเนินการในเรื่อง ${cleanSubj} เพื่อสนับสนุนการปฏิบัติงานของหน่วยงานให้เป็นไปด้วยความเรียบร้อย รวดเร็ว และเกิดประสิทธิภาพสูงสุดต่อผู้รับบริการและองค์กร นั้น
+
+ในการนี้ ${cleanDept} ได้รวบรวมข้อมูลและรายละเอียดที่เกี่ยวข้อง ได้แก่ ${kp} เพื่อให้การบริหารจัดการและขั้นตอนการปฏิบัติงานสอดคล้องกับระเบียบและหลักเกณฑ์ที่ทางราชการกำหนดอย่างครบถ้วน
+
+จากข้อมูลดังกล่าว จึงใคร่ขอความอนุเคราะห์จากท่านผู้บริหารโปรดพิจารณาในเรื่อง ${cleanSubj} ตามรายละเอียดข้างต้น ทั้งนี้ หากได้รับความเห็นชอบจักได้ดำเนินการในส่วนที่เกี่ยวข้องต่อไป`;
+      }
+
+      async function handleGenerateAI() {
+        const subject = el('inputSubject').value.trim();
+        const dept = el('inputDepartment').value.trim();
+        const recipient = el('inputRecipient').value.trim();
+        const docDate = el('inputDocDate').value.trim();
+        const type = el('aiMemoType').value;
+        const keyPoints = el('aiKeyPoints').value.trim();
+
+        let effectiveSubject = subject;
+        if (!effectiveSubject && keyPoints) {
+          // สกัดชื่อเรื่องอัตโนมัติจากคำสั่งเสียง/ข้อความที่พิมพ์
+          effectiveSubject = keyPoints
+            .replace(/^(อยากได้|ขอ|ช่วยเขียน|สร้าง|ทำ)?(บันทึกข้อความ)?(เรื่อง|เกี่ยวกับ)?\s*/i, '')
+            .split(/[\n.]/)[0]
+            .trim()
+            .slice(0, 120);
+          if (effectiveSubject) {
+            el('inputSubject').value = effectiveSubject;
+            renderPreview();
+          }
+        }
+        if (!effectiveSubject) {
+          showToast('กรุณากรอก "เรื่อง" หรือพูด/พิมพ์ประเด็นก่อนให้ AI ช่วยเขียน', 'error');
+          el('inputSubject').focus();
+          return;
+        }
+
+        const btn = el('btnGenerateAI');
+        const label = el('aiBtnLabel');
+        btn.disabled = true;
+        label.textContent = '⏳ AI กำลังเรียบเรียงภาษาราชการ...';
+
+        const combinedKeyPoints = `ประเภท: ${type}\nรายละเอียด: ${keyPoints || effectiveSubject}`;
+
+        try {
+          // 1) Try direct Gemini API if user provided key in Settings
+          if (settings.geminiKey) {
+            const sysPrompt = 'คุณคือผู้เชี่ยวชาญงานสารบรรณราชการไทย จงเขียนเฉพาะ "เนื้อหาบันทึกข้อความ" แบ่งเป็น 3 ย่อหน้าหลัก (1. เหตุ/ที่มาขึ้นต้นด้วย "ด้วย..." 2. ข้อเท็จจริง/รายละเอียด/ข้อย่อย ๑) ๒) ๓) 3. ข้อพิจารณา/สรุปขึ้นต้นด้วย "จากข้อมูลดังกล่าว..." หรือ "ในการนี้...") ไม่ต้องใส่หัวเรื่อง ส่วนราชการ ที่ วันที่ เรื่อง เรียน หรือคำลงท้าย ใช้ภาษาราชการสุภาพ กระชับ ชัดเจน เว้นบรรทัดระหว่างย่อหน้า';
+            const userPrompt = `ส่วนราชการ: ${dept}\nเรื่อง: ${effectiveSubject}\nเรียน: ${recipient}\nวันที่: ${docDate}\n${combinedKeyPoints}`;
+            const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(settings.geminiKey)}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                system_instruction: { parts: [{ text: sysPrompt }] },
+                contents: [{ parts: [{ text: userPrompt }] }],
+                generationConfig: { temperature: 0.4, maxOutputTokens: 1500 }
+              })
+            });
+            const data = await res.json();
+            if (res.ok && data.candidates && data.candidates[0]) {
+              const text = data.candidates[0].content.parts.map(p => p.text || '').join('').trim();
+              el('inputBody').value = text;
+              renderPreview();
+              showToast('AI เขียนเนื้อหาบันทึกข้อความเสร็จสมบูรณ์', 'success');
+              return;
+            }
+          }
+
+          // 2) Try GAS Backend AI Proxy
+          const gasRes = await fetch(settings.gasUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+              action: 'generate_ai',
+              promptData: { department: dept, subject: effectiveSubject, recipient, docDate, keyPoints: combinedKeyPoints }
+            })
+          });
+          if (gasRes.ok) {
+            const gasJson = await gasRes.json();
+            if (gasJson.ok && gasJson.text) {
+              el('inputBody').value = gasJson.text;
+              renderPreview();
+              showToast('AI (Apps Script) เขียนเนื้อหาเสร็จสมบูรณ์', 'success');
+              return;
+            }
+          }
+
+          // 3) Smart Local Fallback
+          el('inputBody').value = buildStructuredFallbackBody(effectiveSubject, dept, type, keyPoints);
+          renderPreview();
+          showToast('สร้างร่างเนื้อหามาตรฐานแล้ว (ตั้งค่า Gemini API Key ใน ⚙️ เพื่อใช้ AI เต็มรูปแบบ)', 'info');
+        } catch (err) {
+          el('inputBody').value = buildStructuredFallbackBody(effectiveSubject, dept, type, keyPoints);
+          renderPreview();
+          showToast('สร้างร่างเนื้อหามาตรฐานแล้ว (โหมดออฟไลน์)', 'info');
+        } finally {
+          btn.disabled = false;
+          label.textContent = '✨ ให้ AI เรียบเรียง & จัดรูปแบบ';
+          if (el('toggleAutoWordAfterAI') && el('toggleAutoWordAfterAI').checked && el('inputBody').value.trim()) {
+            await exportToWord();
+          }
+        }
+      }
+
+      // Local Cache Helpers
+      function saveLocalCache(list) {
+        try {
+          localStorage.setItem(STORAGE_KEY_MEMOS, JSON.stringify(list));
+        } catch (e) {}
+      }
+
+      function loadLocalCache() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY_MEMOS);
+          return raw ? JSON.parse(raw) : [];
+        } catch (e) {
+          return [];
+        }
+      }
+
+      async function testGasConnection() {
+        el('connDot').className = 'w-2.5 h-2.5 rounded-full bg-amber-400 inline-block';
+        el('connStatusText').textContent = 'กำลังเชื่อมต่อ Google Apps Script...';
+        try {
+          const res = await fetch(`${settings.gasUrl}?action=list`);
+          const json = await res.json();
+          if (json && json.ok) {
+            el('connDot').className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block';
+            el('connStatusText').textContent = 'เชื่อมต่อ Google Sheet สำเร็จ (พร้อมซิงค์ข้อมูล)';
+            memosCache = json.memos || [];
+            saveLocalCache(memosCache);
+            renderHistory();
+            return;
+          }
+          throw new Error((json && json.error) || 'Invalid response');
+        } catch (e) {
+          el('connDot').className = 'w-2.5 h-2.5 rounded-full bg-amber-500 inline-block';
+          el('connStatusText').textContent = 'โหมดออฟไลน์/รอยืนยัน Code.gs (เก็บข้อมูลในเบราว์เซอร์ชั่วคราว)';
+          memosCache = loadLocalCache();
+          if (memosCache.length === 0) {
+            memosCache = [{ ...SAMPLE_MEMO, ID: 'MEMO-SAMPLE-1', CreatedAt: new Date().toISOString() }];
+            saveLocalCache(memosCache);
+          }
+          renderHistory();
+        }
+      }
+
+      async function saveMemoToSheet() {
+        const memo = getCurrentMemoData();
+        if (!memo.Subject) {
+          showToast('กรุณากรอก "เรื่อง" ก่อนบันทึก', 'error');
+          return;
+        }
+        if (!memo.ID) memo.ID = 'MEMO-' + Date.now();
+        el('memoId').value = memo.ID;
+
+        // Update local cache immediately
+        const idx = memosCache.findIndex(m => m.ID === memo.ID);
+        if (idx >= 0) memosCache[idx] = memo;
+        else memosCache.push(memo);
+        saveLocalCache(memosCache);
+        renderHistory();
+
+        try {
+          const res = await fetch(settings.gasUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ action: 'save', memo })
+          });
+          const json = await res.json();
+          if (json && json.ok) {
+            showToast('บันทึกขึ้น Google Sheet สำเร็จ!', 'success');
+            return;
+          }
+          showToast('บันทึกในเครื่องแล้ว (โปรดอัปเดต Code.gs ใน Apps Script)', 'info');
+        } catch (err) {
+          showToast('บันทึกในเครื่องแล้ว (ไม่สามารถติดต่อ Apps Script ได้)', 'info');
+        }
+      }
+
+      async function executeDeleteMemo() {
+        if (!pendingDeleteId) return;
+        const id = pendingDeleteId;
+        pendingDeleteId = null;
+        el('deleteModal').classList.add('hidden');
+
+        memosCache = memosCache.filter(m => m.ID !== id);
+        saveLocalCache(memosCache);
+        renderHistory();
+
+        try {
+          await fetch(settings.gasUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ action: 'delete', id })
+          });
+          showToast('ลบข้อมูลเรียบร้อยแล้ว', 'success');
+        } catch (e) {
+          showToast('ลบออกจากรายการในเครื่องแล้ว', 'info');
+        }
+      }
+
+      function renderHistory() {
+        el('historyCountBadge').textContent = memosCache.length;
+        const search = (el('historySearch').value || '').trim().toLowerCase();
+        const monthFilter = el('historyMonthFilter').value;
+
+        // Build month filter options
+        const monthMap = {};
+        memosCache.forEach((m) => {
+          const k = m.MonthKey || 'ไม่ระบุเดือน';
+          monthMap[k] = m.MonthLabel || k;
+        });
+        const sortedKeys = Object.keys(monthMap).sort((a, b) => b.localeCompare(a));
+        const currentFilter = monthFilter;
+        el('historyMonthFilter').innerHTML = '<option value="ALL">ทุกเดือน</option>' +
+          sortedKeys.map(k => `<option value="${escapeHtml(k)}">${escapeHtml(monthMap[k])}</option>`).join('');
+        if (sortedKeys.includes(currentFilter)) el('historyMonthFilter').value = currentFilter;
+
+        // Filter
+        const filtered = memosCache.filter((m) => {
+          if (monthFilter !== 'ALL' && (m.MonthKey || 'ไม่ระบุเดือน') !== monthFilter) return false;
+          if (search) {
+            const hay = `${m.Subject} ${m.DocNumber} ${m.Department} ${m.DocDate}`.toLowerCase();
+            if (!hay.includes(search)) return false;
+          }
+          return true;
+        });
+
+        // Group by MonthKey descending, then sort by Subject ascending (Thai locale)
+        const groups = {};
+        filtered.forEach((m) => {
+          const k = m.MonthKey || 'ไม่ระบุเดือน';
+          if (!groups[k]) groups[k] = { key: k, label: m.MonthLabel || k, items: [] };
+          groups[k].items.push(m);
+        });
+
+        const orderedGroups = Object.keys(groups).sort((a, b) => b.localeCompare(a)).map((k) => {
+          groups[k].items.sort((a, b) => String(a.Subject || '').localeCompare(String(b.Subject || ''), 'th'));
+          return groups[k];
+        });
+
+        const container = el('historyContainer');
+        if (orderedGroups.length === 0) {
+          container.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 p-8 text-center text-slate-500 text-sm">ไม่พบบันทึกข้อความย้อนหลัง</div>`;
+          return;
+        }
+
+        container.innerHTML = orderedGroups.map((g) => `
+          <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="px-4 py-3 bg-slate-800 text-white flex items-center justify-between">
+              <h3 class="font-bold text-sm sm:text-base">📅 เดือน ${escapeHtml(g.label)}</h3>
+              <span class="text-xs px-2.5 py-0.5 rounded-full bg-blue-500/30 text-blue-100 font-medium">${g.items.length} เรื่อง (เรียง ก-ฮ)</span>
+            </div>
+            <div class="divide-y divide-slate-200">
+              ${g.items.map((item) => `
+                <div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50 transition">
+                  <div class="space-y-1">
+                    <div class="font-bold text-slate-900 text-sm sm:text-base">${escapeHtml(item.Subject || '(ไม่มีชื่อเรื่อง)')}</div>
+                    <div class="text-xs text-slate-500 flex flex-wrap gap-x-4 gap-y-1">
+                      <span>วันที่: ${escapeHtml(item.DocDate || '-')}</span>
+                      <span>ที่: ${escapeHtml(item.DocNumber || '-')}</span>
+                      <span>ส่วนราชการ: ${escapeHtml(item.Department || '-')}</span>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-2 flex-shrink-0">
+                    <button type="button" data-action="load" data-id="${escapeHtml(item.ID)}" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold">
+                      เปิดดู / แก้ไข
+                    </button>
+                    <button type="button" data-action="word" data-id="${escapeHtml(item.ID)}" class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold">
+                      Word
+                    </button>
+                    <button type="button" data-action="delete" data-id="${escapeHtml(item.ID)}" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold">
+                      ลบ
+                    </button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `).join('');
+      }
+
+      function switchTab(tabName) {
+        el('viewEditor').classList.toggle('hidden', tabName !== 'editor');
+        el('viewHistory').classList.toggle('hidden', tabName !== 'history');
+        el('viewBenchmark').classList.toggle('hidden', tabName !== 'benchmark');
+
+        const map = { editor: 'tabBtnEditor', history: 'tabBtnHistory', benchmark: 'tabBtnBenchmark' };
+        Object.keys(map).forEach((k) => {
+          const btn = el(map[k]);
+          if (k === tabName) {
+            btn.className = 'tab-btn px-3 py-1.5 rounded-md font-medium bg-blue-600 text-white transition';
+          } else {
+            btn.className = 'tab-btn px-3 py-1.5 rounded-md font-medium text-slate-300 hover:text-white transition';
+          }
+        });
+      }
+
+      // Event Listeners
+      function init() {
+        loadSettings();
+        populateForm(SAMPLE_MEMO);
+
+        // Live preview bindings
+        ['inputDepartment', 'inputPhone', 'inputDocNumber', 'inputDocDate', 'inputSubject',
+         'inputRecipient', 'inputBody', 'inputClosing', 'inputSignerName', 'inputSignerTitle'].forEach((id) => {
+          el(id).addEventListener('input', renderPreview);
+        });
+        el('toggleThaiDigits').addEventListener('change', renderPreview);
+        el('inputDatePicker').addEventListener('change', onDatePickerChange);
+
+        // Tabs
+        el('tabBtnEditor').addEventListener('click', () => switchTab('editor'));
+        el('tabBtnHistory').addEventListener('click', () => { renderHistory(); switchTab('history'); });
+        el('tabBtnBenchmark').addEventListener('click', () => switchTab('benchmark'));
+
+        // Buttons
+        el('btnLoadSample').addEventListener('click', () => {
+          populateForm(SAMPLE_MEMO);
+          showToast('โหลดตัวอย่างจาก PDF ต้นฉบับแล้ว', 'info');
+        });
+        el('btnClearForm').addEventListener('click', () => {
+          const today = new Date();
+          const yyyy = today.getFullYear();
+          const mm = String(today.getMonth() + 1).padStart(2, '0');
+          const dd = String(today.getDate()).padStart(2, '0');
+          el('inputDatePicker').value = `${yyyy}-${mm}-${dd}`;
+          populateForm({
+            ID: '',
+            Department: el('inputDepartment').value || 'หน่วยไตเทียม กลุ่มการพยาบาล',
+            Phone: el('inputPhone').value || '๐๒-๕๙๐๓๖๒๘',
+            DocNumber: el('inputDocNumber').value || 'สธ. ๐๔๑๕.๔/',
+            DocDate: toThaiDigits(`${today.getDate()} ${THAI_MONTHS[today.getMonth()]} ${yyyy + 543}`),
+            Subject: '',
+            Recipient: el('inputRecipient').value || 'ผู้อำนวยการสถาบันบำราศนราดูร',
+            Body: '',
+            Closing: 'จึงเรียนมาเพื่อโปรดพิจารณาอนุมัติ',
+            SignerName: el('inputSignerName').value,
+            SignerTitle: el('inputSignerTitle').value,
+            UseThaiDigits: true
+          });
+          showToast('สร้างเอกสารใหม่พร้อมวันที่ปัจจุบันแล้ว', 'info');
+        });
+
+        el('btnGenerateAI').addEventListener('click', handleGenerateAI);
+        el('btnSaveToSheet').addEventListener('click', saveMemoToSheet);
+        el('btnExportWord').addEventListener('click', exportToWord);
+        el('btnQuickSaveWord').addEventListener('click', exportToWord);
+
+        // Voice Dictation (Speech-to-Text ภาษาไทย)
+        let recognition = null;
+        let isListening = false;
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        el('btnVoiceMic').addEventListener('click', () => {
+          if (!SpeechRec) {
+            showToast('เบราว์เซอร์นี้ไม่รองรับการสั่งงานด้วยเสียง (แนะนำ Chrome / Edge)', 'error');
+            return;
+          }
+          if (isListening && recognition) {
+            recognition.stop();
+            return;
+          }
+          recognition = new SpeechRec();
+          recognition.lang = 'th-TH';
+          recognition.interimResults = true;
+          recognition.continuous = true;
+
+          const baseText = el('aiKeyPoints').value ? el('aiKeyPoints').value.trim() + ' ' : '';
+          let finalTranscript = '';
+
+          recognition.onstart = () => {
+            isListening = true;
+            el('micIcon').textContent = '⏹️';
+            el('micLabel').textContent = 'หยุดฟัง';
+            el('btnVoiceMic').className = 'px-2.5 py-1 rounded-full bg-rose-600 text-white text-xs font-semibold flex items-center gap-1 transition';
+            el('voiceStatus').classList.remove('hidden');
+          };
+
+          recognition.onresult = (event) => {
+            let interim = '';
+            for (let i = event.resultIndex; i < event.results.length; i++) {
+              const t = event.results[i][0].transcript;
+              if (event.results[i].isFinal) finalTranscript += t + ' ';
+              else interim += t;
+            }
+            el('aiKeyPoints').value = (baseText + finalTranscript + interim).trim();
+          };
+
+          recognition.onerror = (event) => {
+            isListening = false;
+            el('micIcon').textContent = '🎤';
+            el('micLabel').textContent = 'พูดสั่งด้วยเสียง';
+            el('btnVoiceMic').className = 'px-2.5 py-1 rounded-full bg-rose-100 hover:bg-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-1 transition';
+            el('voiceStatus').classList.add('hidden');
+            if (event.error !== 'no-speech' && event.error !== 'aborted') {
+              showToast('ไม่สามารถเข้าถึงไมโครโฟนได้ (' + event.error + ')', 'error');
+            }
+          };
+
+          recognition.onend = () => {
+            isListening = false;
+            el('micIcon').textContent = '🎤';
+            el('micLabel').textContent = 'พูดสั่งด้วยเสียง';
+            el('btnVoiceMic').className = 'px-2.5 py-1 rounded-full bg-rose-100 hover:bg-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-1 transition';
+            el('voiceStatus').classList.add('hidden');
+          };
+
+          try {
+            recognition.start();
+          } catch (e) {
+            showToast('ไม่สามารถเริ่มรับเสียงได้', 'error');
+          }
+        });
+        el('btnPrint').addEventListener('click', () => window.print());
+        el('btnTestConn').addEventListener('click', testGasConnection);
+        el('btnRefreshHistory').addEventListener('click', testGasConnection);
+
+        // History filters & delegation
+        el('historySearch').addEventListener('input', renderHistory);
+        el('historyMonthFilter').addEventListener('change', renderHistory);
+        el('historyContainer').addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-action]');
+          if (!btn) return;
+          const action = btn.getAttribute('data-action');
+          const id = btn.getAttribute('data-id');
+          const item = memosCache.find(m => m.ID === id);
+          if (!item) return;
+
+          if (action === 'load') {
+            populateForm(item);
+            switchTab('editor');
+            showToast('เปิดบันทึกข้อความในหน้าแก้ไขแล้ว', 'info');
+          } else if (action === 'word') {
+            populateForm(item);
+            exportToWord();
+          } else if (action === 'delete') {
+            pendingDeleteId = id;
+            el('deleteModalText').textContent = `ต้องการลบบันทึกข้อความเรื่อง "${item.Subject}" ใช่หรือไม่?`;
+            el('deleteModal').classList.remove('hidden');
+          }
+        });
+
+        // Modals
+        el('btnOpenSettings').addEventListener('click', () => el('settingsModal').classList.remove('hidden'));
+        el('btnCloseSettings').addEventListener('click', () => el('settingsModal').classList.add('hidden'));
+        el('btnSaveSettings').addEventListener('click', saveSettings);
+        el('btnCopyGsCode').addEventListener('click', () => {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(GS_CODE_SOURCE).then(() => showToast('คัดลอกโค้ด GS แล้ว', 'success'));
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = GS_CODE_SOURCE;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            showToast('คัดลอกโค้ด GS แล้ว', 'success');
+          }
+        });
+
+        el('btnCancelDelete').addEventListener('click', () => {
+          pendingDeleteId = null;
+          el('deleteModal').classList.add('hidden');
+        });
+        el('btnConfirmDelete').addEventListener('click', executeDeleteMemo);
+
+        testGasConnection();
+      }
+
+      window.addEventListener('DOMContentLoaded', init);
+    })();
+  </script>
+</body>
+</html>
